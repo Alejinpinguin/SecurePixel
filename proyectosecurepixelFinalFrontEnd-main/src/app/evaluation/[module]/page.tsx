@@ -1,155 +1,153 @@
-"use client"
+"use client";
 
-import { useState, useEffect } from "react"
-import { useParams, useRouter } from "next/navigation"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { Label } from "@/components/ui/label"
-import { Shield, ArrowLeft, CheckCircle, AlertTriangle, Clock, FileText } from "lucide-react"
-import Link from "next/link"
-import { pruebaAPI } from "@/lib/api"
+import { useState, useEffect } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
+import {
+  Shield,
+  ArrowLeft,
+  CheckCircle,
+  AlertTriangle,
+  Clock,
+  FileText,
+  Camera,
+  CameraOff,
+} from "lucide-react";
+import Link from "next/link";
+import { pruebaAPI } from "@/lib/api";
 import EmotionTracker from "@/components/EmotionTracker";
 
 interface Respuesta {
-  id: number
-  texto: string
-  corecta: boolean
-  ia: boolean
+  id: number;
+  texto: string;
+  corecta: boolean;
+  ia: boolean;
 }
 
 interface Pregunta {
-  id: number
-  texto: string
-  respuestas: Respuesta[]
+  id: number;
+  texto: string;
+  respuestas: Respuesta[];
 }
 
 interface Prueba {
-  id: number
-  tema: number
-  dificultad: number
-  preguntas: Pregunta[]
+  id: number;
+  tema: number;
+  dificultad: number;
+  preguntas: Pregunta[];
 }
 
 export default function EvaluationPage() {
-  const params = useParams()
-  const router = useRouter()
-  const [prueba, setPrueba] = useState<Prueba | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [respuestasSeleccionadas, setRespuestasSeleccionadas] = useState<{ [preguntaId: number]: number }>({})
-  const [tiempoInicio] = useState(Date.now())
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [showResults, setShowResults] = useState(false)
-  const [resultados, setResultados] = useState<any>(null)
+  const params = useParams();
+  const router = useRouter();
 
-  // Cargar la prueba cuando se monta el componente
+  const [prueba, setPrueba] = useState<Prueba | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [respuestasSeleccionadas, setRespuestasSeleccionadas] = useState<{ [preguntaId: number]: number }>({});
+  const [tiempoInicio] = useState(Date.now());
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showResults, setShowResults] = useState(false);
+  const [resultados, setResultados] = useState<any>(null);
+
+  // Emotion tracking
+  const [cameraEnabled, setCameraEnabled] = useState(true);
+  const [emotionalState, setEmotionalState] = useState("Analizando...");
+
   useEffect(() => {
     const loadPrueba = async () => {
-      if (!params.module) return
-      
-      setIsLoading(true)
-      setError("")
-      
+      if (!params.module) return;
+      setIsLoading(true);
+      setError("");
       try {
-        const temaId = parseInt(params.module as string)
-        console.log('Cargando prueba para tema ID:', temaId)
-        
-        const response = await pruebaAPI.getPruebaByTema(temaId)
-        console.log('Respuesta de la prueba:', response)
-        
+        const temaId = parseInt(params.module as string);
+        const response = await pruebaAPI.getPruebaByTema(temaId);
         if (response.ok) {
-          setPrueba(response.data)
-          console.log('Prueba cargada:', response.data)
+          setPrueba(response.data);
         } else {
-          setError('Error al cargar la evaluación')
-          console.error('Error al cargar prueba:', response)
+          setError("Error al cargar la evaluación");
         }
       } catch (error) {
-        console.error('Error de conexión:', error)
-        setError('Error de conexión al servidor')
+        setError("Error de conexión al servidor");
       } finally {
-        setIsLoading(false)
+        setIsLoading(false);
       }
-    }
+    };
+    loadPrueba();
+  }, [params.module]);
 
-    loadPrueba()
-  }, [params.module])
+  useEffect(() => {
+    setCameraEnabled(true);
+    return () => {
+      setCameraEnabled(false); // Apagar cámara al desmontar
+    };
+  }, []);
 
-  // Manejar selección de respuesta
   const handleRespuestaChange = (preguntaId: number, respuestaId: number) => {
-    setRespuestasSeleccionadas(prev => ({
+    setRespuestasSeleccionadas((prev) => ({
       ...prev,
-      [preguntaId]: respuestaId
-    }))
-  }
+      [preguntaId]: respuestaId,
+    }));
+  };
 
-  // Enviar evaluación
   const handleSubmitEvaluacion = async () => {
-    if (!prueba) return
+    if (!prueba) return;
 
-    // Verificar que todas las preguntas estén respondidas
-    const preguntasSinResponder = prueba.preguntas.filter(p => !respuestasSeleccionadas[p.id])
+    const preguntasSinResponder = prueba.preguntas.filter((p) => !respuestasSeleccionadas[p.id]);
     if (preguntasSinResponder.length > 0) {
-      setError(`Por favor responde todas las preguntas. Faltan ${preguntasSinResponder.length} pregunta(s).`)
-      return
+      setError(`Por favor responde todas las preguntas. Faltan ${preguntasSinResponder.length}.`);
+      return;
     }
 
-    setIsSubmitting(true)
-    setError("")
+    setIsSubmitting(true);
+    setError("");
+    setCameraEnabled(false); // Apagar cámara al enviar
 
     try {
-      const tiempoTotal = Math.round((Date.now() - tiempoInicio) / 1000) // en segundos
-      
+      const tiempoTotal = Math.round((Date.now() - tiempoInicio) / 1000);
       const respuestasEnvio = {
         respuestas: Object.entries(respuestasSeleccionadas).map(([preguntaId, respuestaId]) => ({
           pregunta_id: parseInt(preguntaId),
-          respuesta_id: respuestaId
+          respuesta_id: respuestaId,
         })),
-        tiempo_total: tiempoTotal
-      }
+        tiempo_total: tiempoTotal,
+        emocion_final: emotionalState, // Enviar emoción detectada
+      };
 
-      console.log('Enviando respuestas:', respuestasEnvio)
-      
-      const response = await pruebaAPI.responderPrueba(prueba.id, respuestasEnvio)
-      console.log('Respuesta del servidor:', response)
-      
+      const response = await pruebaAPI.responderPrueba(prueba.id, respuestasEnvio);
       if (response.ok) {
-        setResultados(response.data)
-        setShowResults(true)
+        setResultados(response.data);
+        setShowResults(true);
       } else {
-        setError('Error al enviar la evaluación')
-        console.error('Error al enviar evaluación:', response)
+        setError("Error al enviar la evaluación");
       }
     } catch (error) {
-      console.error('Error al enviar evaluación:', error)
-      setError('Error de conexión al enviar la evaluación')
+      setError("Error de conexión al enviar la evaluación");
     } finally {
-      setIsSubmitting(false)
+      setIsSubmitting(false);
     }
-  }
+  };
 
-  // Calcular tiempo transcurrido
   const getTiempoTranscurrido = () => {
-    const tiempoTranscurrido = Math.round((Date.now() - tiempoInicio) / 1000)
-    const minutos = Math.floor(tiempoTranscurrido / 60)
-    const segundos = tiempoTranscurrido % 60
-    return `${minutos.toString().padStart(2, '0')}:${segundos.toString().padStart(2, '0')}`
-  }
+    const tiempoTranscurrido = Math.round((Date.now() - tiempoInicio) / 1000);
+    const minutos = Math.floor(tiempoTranscurrido / 60);
+    const segundos = tiempoTranscurrido % 60;
+    return `${minutos.toString().padStart(2, "0")}:${segundos.toString().padStart(2, "0")}`;
+  };
 
-  // Actualizar el tiempo cada segundo
   useEffect(() => {
-    if (showResults) return
-    
+    if (showResults) return;
     const interval = setInterval(() => {
-      // Force re-render to update time display
-      setError(prev => prev) // Trigger re-render for time update
-    }, 1000)
+      setError((prev) => prev); // Trigger re-render
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [showResults]);
 
-    return () => clearInterval(interval)
-  }, [showResults])
-
+  // ----------- UI Rendering --------------
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 to-white flex items-center justify-center">
@@ -158,7 +156,7 @@ export default function EvaluationPage() {
           <p className="text-gray-600">Cargando evaluación...</p>
         </div>
       </div>
-    )
+    );
   }
 
   if (error && !prueba) {
@@ -167,12 +165,10 @@ export default function EvaluationPage() {
         <div className="text-center">
           <AlertTriangle className="h-12 w-12 text-red-500 mx-auto mb-4" />
           <p className="text-red-600 mb-4">{error}</p>
-          <Button onClick={() => router.push('/dashboard')}>
-            Volver al Dashboard
-          </Button>
+          <Button onClick={() => router.push("/dashboard")}>Volver al Dashboard</Button>
         </div>
       </div>
-    )
+    );
   }
 
   if (showResults && resultados) {
@@ -181,10 +177,8 @@ export default function EvaluationPage() {
         <header className="bg-white border-b shadow-sm">
           <div className="container mx-auto px-4 py-4 flex items-center justify-between">
             <div className="flex items-center space-x-4">
-              <div className="flex items-center space-x-2">
-                <Shield className="h-6 w-6 text-blue-600" />
-                <span className="text-xl font-bold text-gray-900">Resultados de Evaluación</span>
-              </div>
+              <Shield className="h-6 w-6 text-blue-600" />
+              <span className="text-xl font-bold text-gray-900">Resultados de Evaluación</span>
             </div>
             <Badge variant="secondary" className="bg-green-100 text-green-800">
               <CheckCircle className="h-3 w-3 mr-1" />
@@ -216,21 +210,15 @@ export default function EvaluationPage() {
 
               <div className="text-center space-y-4">
                 <p className="text-gray-600">
-                  {resultados.aprobado 
-                    ? "¡Felicitaciones! Has aprobado la evaluación." 
-                    : "No has alcanzado la calificación mínima. Te recomendamos revisar el tema nuevamente."
-                  }
+                  {resultados.aprobado
+                    ? "¡Felicitaciones! Has aprobado la evaluación."
+                    : "No has alcanzado la calificación mínima. Te recomendamos revisar el tema nuevamente."}
                 </p>
-                
                 <div className="flex justify-center space-x-4">
-                  <Button
-                    variant="outline"
-                    onClick={() => router.push('/dashboard')}
-                  >
+                  <Button variant="outline" onClick={() => router.push("/dashboard")}>
                     <ArrowLeft className="h-4 w-4 mr-2" />
                     Volver al Dashboard
                   </Button>
-                  
                   {!resultados.aprobado && (
                     <Button
                       onClick={() => router.push(`/learning/${params.module}`)}
@@ -245,21 +233,7 @@ export default function EvaluationPage() {
           </Card>
         </div>
       </div>
-    )
-  }
-
-  if (!prueba) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-white flex items-center justify-center">
-        <div className="text-center">
-          <AlertTriangle className="h-12 w-12 text-orange-500 mx-auto mb-4" />
-          <p className="text-gray-600 mb-4">No se encontró evaluación para este tema</p>
-          <Button onClick={() => router.push('/dashboard')}>
-            Volver al Dashboard
-          </Button>
-        </div>
-      </div>
-    )
+    );
   }
 
   return (
@@ -293,8 +267,39 @@ export default function EvaluationPage() {
       </header>
 
       <div className="container mx-auto px-4 py-8">
-        {/* Inicia rastreo de emociones antes de que empiece la evaluación */}
-        <EmotionTracker />
+        {/* Módulo de Emotion Tracking */}
+        {cameraEnabled && (
+          <div className="mb-6 max-w-4xl mx-auto">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center text-gray-800">
+                  {cameraEnabled ? (
+                    <Camera className="h-5 w-5 mr-2 text-green-600" />
+                  ) : (
+                    <CameraOff className="h-5 w-5 mr-2 text-gray-400" />
+                  )}
+                  Monitoreo de Atención Emocional
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  <div className="w-full h-48 bg-gray-200 rounded-lg overflow-hidden relative">
+                    <EmotionTracker
+                      active={cameraEnabled}
+                      onEmotionChange={(emotion) => setEmotionalState(emotion)}
+                    />
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <p className="text-sm text-gray-600">Estado emocional detectado:</p>
+                    <Badge className="bg-green-100 text-green-800">{emotionalState}</Badge>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* Evaluación */}
         <Card className="max-w-4xl mx-auto">
           <CardHeader>
             <CardTitle className="text-2xl">Evaluación del Tema</CardTitle>
@@ -302,7 +307,7 @@ export default function EvaluationPage() {
               Responde todas las preguntas y presiona "Enviar Evaluación" cuando termines.
             </p>
             {error && (
-              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
+              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mt-4">
                 <div className="flex items-center">
                   <AlertTriangle className="h-5 w-5 mr-2" />
                   {error}
@@ -311,26 +316,20 @@ export default function EvaluationPage() {
             )}
           </CardHeader>
           <CardContent className="space-y-8">
-            {prueba?.preguntas.map((pregunta: Pregunta, index: number) => (
+            {prueba?.preguntas.map((pregunta, index) => (
               <div key={pregunta.id} className="border-b pb-6 last:border-b-0">
-                <div className="mb-4">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-2">
-                    {index + 1}. {pregunta.texto}
-                  </h3>
-                </div>
-
+                <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                  {index + 1}. {pregunta.texto}
+                </h3>
                 <RadioGroup
                   value={respuestasSeleccionadas[pregunta.id]?.toString() || ""}
                   onValueChange={(value) => handleRespuestaChange(pregunta.id, parseInt(value))}
                 >
                   <div className="space-y-3">
-                    {pregunta.respuestas.map((respuesta: Respuesta) => (
-                      <div key={respuesta.id} className="flex items-center space-x-3 p-3 rounded-lg hover:bg-gray-50 transition-colors">
+                    {pregunta.respuestas.map((respuesta) => (
+                      <div key={respuesta.id} className="flex items-center space-x-3 p-3 rounded-lg hover:bg-gray-50">
                         <RadioGroupItem value={respuesta.id.toString()} id={`respuesta-${respuesta.id}`} />
-                        <Label 
-                          htmlFor={`respuesta-${respuesta.id}`} 
-                          className="flex-1 cursor-pointer text-gray-700 leading-relaxed"
-                        >
+                        <Label htmlFor={`respuesta-${respuesta.id}`} className="flex-1 cursor-pointer text-gray-700">
                           {respuesta.texto}
                           {respuesta.ia && (
                             <Badge variant="outline" className="ml-2 text-xs bg-purple-50 text-purple-600 border-purple-200">
@@ -343,14 +342,11 @@ export default function EvaluationPage() {
                   </div>
                 </RadioGroup>
               </div>
-            )) || []}
+            ))}
 
-            {/* Botones de navegación */}
+            {/* Botones */}
             <div className="flex justify-between items-center pt-6 border-t">
-              <Button
-                variant="outline"
-                onClick={() => router.push(`/learning/${params.module}`)}
-              >
+              <Button variant="outline" onClick={() => router.push(`/learning/${params.module}`)}>
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 Volver al Tema
               </Button>
@@ -361,7 +357,10 @@ export default function EvaluationPage() {
                 </div>
                 <Button
                   onClick={handleSubmitEvaluacion}
-                  disabled={isSubmitting || Object.keys(respuestasSeleccionadas).length !== (prueba?.preguntas.length || 0)}
+                  disabled={
+                    isSubmitting ||
+                    Object.keys(respuestasSeleccionadas).length !== (prueba?.preguntas.length || 0)
+                  }
                   className="bg-green-600 hover:bg-green-700"
                 >
                   {isSubmitting ? (
@@ -382,5 +381,5 @@ export default function EvaluationPage() {
         </Card>
       </div>
     </div>
-  )
+  );
 }
